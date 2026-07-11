@@ -1,0 +1,37 @@
+{
+  "contractVersion": "0.2.0",
+  "status": "draft",
+  "sourceProject": "huayjai-95408",
+  "region": "asia-southeast1",
+  "consumers": ["huayjai-functions", "huayjai-web-admin", "huayjai-flutter-app"],
+  "adminAuthorization": {
+    "current": "users/{uid}.isAdmin == true OR users/{uid}.role == admin",
+    "target": "versioned role claims with server-side verification",
+    "policyVersion": "1.0.0",
+    "policyStatus": "target-not-enforced",
+    "roles": ["support", "operator", "superAdmin"],
+    "unknownRoleBehavior": "deny",
+    "claimProfileMismatchBehavior": "deny-mutation-and-require-refresh-or-reauth",
+    "productionMutationDefault": "off",
+    "permissions": {
+      "support": ["admin.session.read", "users.list.masked", "users.detail.supportMasked"],
+      "operator": ["admin.session.read", "users.list.masked", "users.detail.operationalMasked", "users.create.gated", "users.profile.update.gated", "users.status.update.gated"],
+      "superAdmin": ["admin.session.read", "users.list.masked", "users.detail.operationalMasked", "users.create.gated", "users.profile.update.gated", "users.status.update.gated", "admin.role.update.gated", "maintenance.publish.gated"]
+    },
+    "alwaysDeniedUntilGate": {
+      "audit.read": "WEB-05",
+      "users.delete": "WEB-04",
+      "bulk.destructive": "WEB-04",
+      "costEstimate.read": "WEB-06",
+      "maintenance.readOrWrite": "WEB-07"
+    }
+  },
+  "callables": {
+    "listAdminUsers": {"status": "existing-needs-pagination", "maxLimit": 500},
+    "createAdminUser": {"status": "existing-ui-disabled"},
+    "updateAdminUser": {"status": "existing-ui-disabled"},
+    "deleteAdminUser": {"status": "existing-blocked-pending-delete-audit"}
+  },
+  "maintenance": {"status": "planned"},
+  "usageCostEstimate": {"status": "planned", "isInvoice": false}
+}

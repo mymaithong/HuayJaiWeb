@@ -1,0 +1,417 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isWatcherOf(userId) {
+      return signedIn() && exists(
+        /databases/$(database)/documents/watchers/$(request.auth.uid)/subscriptions/$(userId)
+      );
+    }
+
+    function isAdminUser() {
+      return signedIn() &&
+        (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin"
+        );
+    }
+
+    function safeUserCreateFields() {
+      return request.resource.data.keys().hasOnly([
+        'email',
+        'contactEmail',
+        'phoneNumber',
+        'phoneHash',
+        'phoneVerified',
+        'username',
+        'usernameLower',
+        'nickname',
+        'firstName',
+        'lastName',
+        'displayName',
+        'role',
+        'status',
+        'authProvider',
+        'loginEmail',
+        'profileCompleted',
+        'mode',
+        'settings',
+        'notificationMethods',
+        'photoUrl',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function safeUserUpdateFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'email',
+        'contactEmail',
+        'phoneNumber',
+        'phoneHash',
+        'phoneVerified',
+        'username',
+        'usernameLower',
+        'nickname',
+        'firstName',
+        'lastName',
+        'displayName',
+        'role',
+        'status',
+        'authProvider',
+        'loginEmail',
+        'profileCompleted',
+        'mode',
+        'settings',
+        'photoUrl',
+        'dashboardWidgets',
+        'fcmToken',
+        'pushToken',
+        'fcmTokens',
+        'notificationMethods',
+        'notificationPermission',
+        'notificationPermissionUpdatedAt',
+        'notificationWebOrigin',
+        'lastTokenSyncState',
+        'lastTokenSyncError',
+        'lastTokenSyncDebug',
+        'lastTokenSyncDebugAt',
+        'lastTokenSyncAt',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function safeUserCreate(userId) {
+      return isSelf(userId) &&
+        safeUserCreateFields() &&
+        (!('role' in request.resource.data) || request.resource.data.role == 'user-care') &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'ACTIVE') &&
+        (!('mode' in request.resource.data) || request.resource.data.mode == 'CARE') &&
+        !('isAdmin' in request.resource.data) &&
+        !('roles' in request.resource.data) &&
+        !('isPaidVolunteer' in request.resource.data);
+    }
+
+    function safeUserUpdate(userId) {
+      return isSelf(userId) &&
+        safeUserUpdateFields() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'isAdmin',
+          'roles',
+          'isPaidVolunteer'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) ||
+          (
+            (!('role' in resource.data) || resource.data.role == '' || resource.data.role == 'user-care') &&
+            request.resource.data.role == 'user-care'
+          )
+        ) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) ||
+          (
+            (!('status' in resource.data) || resource.data.status == '') &&
+            request.resource.data.status == 'ACTIVE'
+          )
+        ) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['mode']) ||
+          request.resource.data.mode == 'CARE'
+        );
+    }
+
+    function acceptedInviteAllowsSubscription(userId) {
+      return request.resource.data.inviteCode is string &&
+        getAfter(
+          /databases/$(database)/documents/watcherInvites/$(request.resource.data.inviteCode)
+        ).data.userId == userId &&
+        getAfter(
+          /databases/$(database)/documents/watcherInvites/$(request.resource.data.inviteCode)
+        ).data.status == 'ACCEPTED' &&
+        getAfter(
+          /databases/$(database)/documents/watcherInvites/$(request.resource.data.inviteCode)
+        ).data.acceptedBy == request.auth.uid;
+    }
+
+    function acceptedWatcherMirrorAllowed(userId, watcherId) {
+      return signedIn() &&
+        request.auth.uid == watcherId &&
+        request.resource.data.watcherId == watcherId &&
+        request.resource.data.status == 'ACTIVE' &&
+        (
+          isWatcherOf(userId) ||
+          acceptedInviteAllowsSubscription(userId)
+        );
+    }
+
+    match /phoneHashes/{phoneHash} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /contactEmailHashes/{emailHash} {
+  allow get: if signedIn();
+  allow list: if false;
+
+  allow create: if signedIn()
+    && !exists(/databases/$(database)/documents/contactEmailHashes/$(emailHash))
+    && request.resource.data.uid == request.auth.uid;
+
+  allow update: if signedIn()
+    && resource.data.uid == request.auth.uid
+    && request.resource.data.uid == resource.data.uid;
+
+  allow delete: if signedIn()
+    && resource.data.uid == request.auth.uid;
+    }
+
+    match /usernames/{usernameLower} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.usernameLower == usernameLower &&
+        request.resource.data.username is string &&
+        (
+          !('loginEmail' in request.resource.data) ||
+          request.resource.data.loginEmail is string
+        );
+      allow update: if signedIn() &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.usernameLower == resource.data.usernameLower &&
+        request.resource.data.username is string &&
+        (
+          !('loginEmail' in request.resource.data) ||
+          request.resource.data.loginEmail is string
+        );
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /publicRuntime/{docId} {
+      allow get: if docId == 'appUpdate';
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      // Case44_01/Case108_01: watcher ที่มี subscription สำหรับ userId อ่านได้
+      // เพื่อดู nickname/displayName compatibility + photoUrl
+      allow read: if isSelf(userId) || isAdminUser() ||
+        isWatcherOf(userId);
+      allow create: if safeUserCreate(userId);
+      allow update: if safeUserUpdate(userId);
+      allow delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        (
+          request.resource.data.event is string ||
+          request.resource.data.eventName is string
+        );
+      allow read, update, delete: if false;
+    }
+
+    match /monitoringTasks/{taskId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /monitoringTasks/{taskId}/logs/{logId} {
+      allow read: if signedIn() &&
+        get(/databases/$(database)/documents/monitoringTasks/$(taskId)).data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Watcher ที่มี subscription ใน watchers/{watcher}/subscriptions/{userId}
+    // อ่าน sharedReminders ได้ เพื่อ mirror alarm บนเครื่อง watcher
+    // Case013_03: watcher สามารถ write sharedReminders ได้ เพื่อ แก้ไข/ลบ reminder ของผู้รับการดูแล
+    match /users/{userId}/sharedReminders/{reminderId} {
+      allow read: if isSelf(userId) ||
+        isWatcherOf(userId);
+      allow write: if isSelf(userId) ||
+        isWatcherOf(userId);
+    }
+
+    // Reminder acknowledgement records — patient writes, watcher reads.
+    // ต้องอยู่ก่อน wildcard {document=**} มิฉะนั้น watcher จะถูก deny
+    match /users/{userId}/reminderAcks/{ackId} {
+      allow read: if isSelf(userId) ||
+        isWatcherOf(userId);
+      allow write: if isSelf(userId);
+    }
+
+    // Escalation events — เขียนโดย patient เมื่อหมดเวลา window
+    // Watcher อ่านได้เพื่อ trigger immediate notification
+    match /users/{userId}/reminderEscalations/{escalId} {
+      allow read: if isSelf(userId) ||
+        isWatcherOf(userId);
+      allow create: if isSelf(userId) &&
+        request.resource.data.patientId == request.auth.uid;
+      // Case99_01: patient edit-time cleanup deletes stale escalation docs
+      // for the old time slot. A missing doc delete is a harmless no-op
+      // from older app builds; daily-health events stay immutable.
+      allow delete: if isSelf(userId) &&
+        (
+          !exists(/databases/$(database)/documents/users/$(userId)/reminderEscalations/$(escalId)) ||
+          (
+            ('patientId' in resource.data) &&
+            resource.data.patientId == request.auth.uid &&
+            ('reminderId' in resource.data) &&
+            resource.data.reminderId != 'daily_health_report' &&
+            ('scheduledTime' in resource.data) &&
+            resource.data.scheduledTime != ''
+          )
+        );
+      allow update: if false;
+    }
+
+    // Watcher-managed reminders — watcher (with subscription) can CRUD; patient (self) can read.
+    // Must appear before the wildcard {document=**} so watcher write is not blocked.
+    match /users/{userId}/watcherReminders/{reminderId} {
+      allow read: if isSelf(userId) ||
+        isWatcherOf(userId);
+      allow create, update: if signedIn() &&
+        isWatcherOf(userId) &&
+        request.resource.data.managedByWatcherId == request.auth.uid;
+      allow delete: if isSelf(userId) ||
+        isWatcherOf(userId);
+    }
+
+    // Patient-owned mirror of accepted caregivers so the patient can see who is
+    // currently connected without reading another user's watcher collection.
+    match /users/{userId}/watchers/{watcherId} {
+      allow read: if isSelf(userId);
+      allow create, update: if acceptedWatcherMirrorAllowed(userId, watcherId);
+      allow delete: if isSelf(userId) ||
+        (signedIn() && request.auth.uid == watcherId);
+    }
+
+    // Check-in records — patient เขียน/อ่านตัวเอง; Admin อ่าน+ลบได้ (Case31_01)
+    // Case44_01: watcher ที่มี subscription อ่าน checkins ของ patient ได้ (เพื่อดูประวัติ)
+    // ต้องอยู่ก่อน wildcard {document=**}
+    match /users/{userId}/checkins/{dateKey} {
+      allow read: if isSelf(userId) || isAdminUser() ||
+        isWatcherOf(userId);
+      allow write: if isSelf(userId) || isAdminUser();
+    }
+
+    match /users/{userId}/consents/{consentId} {
+      allow read, write: if isSelf(userId);
+    }
+
+    match /users/{userId}/schedules/{scheduleId} {
+      allow read: if isSelf(userId) || isAdminUser() || isWatcherOf(userId);
+      // Case87_01: watcher with an active subscription can configure the
+      // patient's daily health report schedule.
+      allow write: if isSelf(userId) || isAdminUser() || isWatcherOf(userId);
+    }
+
+    match /users/{userId}/deviceTokens/{tokenHash} {
+      allow read, write: if isSelf(userId);
+    }
+
+    match /users/{userId}/emergencyContacts/{contactId} {
+      allow read, write: if isSelf(userId);
+    }
+
+    match /users/{userId}/dailyMonitor/{dateKey} {
+      allow read: if isSelf(userId) || isAdminUser() || isWatcherOf(userId);
+      allow write: if isSelf(userId);
+    }
+
+    match /users/{userId}/dailyMonitor/{dateKey}/events/{eventId} {
+      allow read: if isSelf(userId) || isAdminUser() || isWatcherOf(userId);
+      allow write: if isSelf(userId);
+    }
+
+    match /users/{userId}/checkinReminders/{dateKey} {
+      allow read: if isSelf(userId) || isAdminUser();
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId}/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /watcherInvites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create: if signedIn() &&
+        request.resource.data.code == code &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'PENDING';
+
+      allow update: if signedIn() &&
+        resource.data.status == 'PENDING' &&
+        request.resource.data.code == resource.data.code &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.status == 'ACCEPTED' &&
+        request.resource.data.acceptedBy == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    match /watchers/{watcherId} {
+      allow read: if isSelf(watcherId);
+      allow create, update: if isSelf(watcherId);
+      allow delete: if false;
+    }
+
+    match /watchers/{watcherId}/subscriptions/{userId} {
+      allow read: if isSelf(watcherId);
+
+      allow create, update: if isSelf(watcherId) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.readOnly == true &&
+        request.resource.data.status == 'ACTIVE' &&
+        acceptedInviteAllowsSubscription(userId);
+
+      allow delete: if isSelf(watcherId) ||
+        (
+          signedIn() &&
+          (
+            request.auth.uid == userId ||
+            resource.data.userId == request.auth.uid
+          )
+        );
+    }
+
+    match /incidents/{incidentId} {
+      allow read: if signedIn() &&
+        (
+          resource.data.userId == request.auth.uid ||
+          isAdminUser()
+        );
+
+      allow create, update, delete: if false;
+    }
+
+    // Email OTP sessions — เขียน/อ่านเฉพาะ Cloud Functions (server-side only)
+    // Client ไม่มีสิทธิ์เข้าถึงโดยตรง เพื่อป้องกันการอ่าน OTP code โดยตรง
+    match /emailOtpSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
