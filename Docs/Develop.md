@@ -100,3 +100,7 @@ npm run check
 ```
 
 ก่อน deploy ให้ตั้ง versioned role ใน staging/emulator พร้อมกันทั้งสอง fields ทดสอบ list/create/update ตาม matrix และยืนยันว่า delete/clear-all ถูกปฏิเสธ Rollback โดยปิด Web mutation และ rollback Functions; หากจำเป็นต้องกลับ legacy ต้องลบทั้ง `adminRole` และ `adminRoleVersion` ผ่าน trusted Admin tooling เท่านั้น
+
+## Security headers และ dependency audit (`WEB-01-06`)
+
+รายละเอียด header, CSP allowlist, local checks และ preview test อยู่ใน `Docs/SECURITY_TESTING.md` คำสั่งมาตรฐานคือ `npm run check:security` และต้องรันคู่กับ `npm run check` ก่อน deploy ห้ามเพิ่ม wildcard/`unsafe-inline`/`unsafe-eval` เพื่อแก้ CSP แบบชั่วคราว
