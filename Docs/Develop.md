@@ -56,7 +56,7 @@ Docs/CHANGE_CONTROL.md, Docs/API_CONTRACT.md และ Docs/SECURITY.md ให�
 ## ข้อค้นพบจาก backend ปัจจุบัน
 
 1. `listAdminUsers` รับ `limit` แต่ยังใช้ `auth.listUsers(limit)` หน้าแรกและค้นใน memory จึงยังไม่ใช่ pagination/search production ที่สมบูรณ์
-2. `ensureAdmin` ตรวจ `users/{uid}.isAdmin` หรือ `role=admin`; ยังไม่มี role ย่อยตาม design
+2. `ensureAdmin(callerUid, permission)` รองรับ `adminRole/adminRoleVersion=1.0.0` แล้วและอ่าน caller profile 1 document ต่อ callable; legacy fallback ใช้เฉพาะก่อนเริ่ม migration
 3. `deleteAdminUser` ป้องกันลบตัวเอง แต่ต้อง audit ว่าลบ subcollections และ cross-root relationships ครบหรือไม่ก่อนเปิดใช้
 4. update status ทำให้ Auth disabled แต่ต้องกำหนด refresh-token revocation/session behavior ให้ชัด
 5. Web Firebase app config ยังต้องสร้าง/นำค่าจาก Firebase Console มาใส่ `.env.local`; config ฝั่ง client ไม่ใช่ secret แต่ห้ามใส่ server credential
@@ -69,3 +69,34 @@ Docs/CHANGE_CONTROL.md, Docs/API_CONTRACT.md และ Docs/SECURITY.md ให�
 - test ผ่านจริง ไม่มี production data ใน fixture/log
 - deploy/rollback/cost impact ระบุชัด
 
+## Authorization สำหรับโปรแกรมเมอร์ (`WEB-01-03`)
+
+- Source จริงอยู่ที่ `/Users/touch/Projects/HuayJai/functions/src/adminAuthorization.ts`; Browser ไม่มี Admin SDK และไม่มีสิทธิ์ตัดสิน authorization สุดท้าย
+- Profile ใหม่ใช้ `adminRole: support | operator | superAdmin` คู่กับ `adminRoleVersion: "1.0.0"` เสมอ ห้ามเขียนเพียง field เดียว
+- Function เรียก `ensureAdmin(callerUid, permission)` และอ่าน `users/{callerUid}` 1 ครั้งต่อ request ไม่มี listener, scan หรือ polling
+- Target matrix อนุญาต `support/operator` หลัง field/mutation gates แต่ implementation ปัจจุบัน deny ทั้งสอง role ไว้ก่อน เพราะ list ยังไม่ mask (`WEB-02-05`) และ mutation allowlist ยังไม่ผ่าน (`WEB-03`); versioned `superAdmin` ใช้ list ได้เท่านั้น ส่วน create/update/delete/clear-all ยัง deny
+- บัญชี legacy ที่มี `isAdmin=true` หรือ `role=admin` ยังทำงานเมื่อไม่มี versioned fields เท่านั้น เพื่อไม่ทำให้ Flutter Admin เดิมหยุดทันที
+- ไม่มี custom role claim จึงไม่ต้อง force `getIdToken(true)` หลังเปลี่ยน role; callable ถัดไปเห็นค่าใหม่ทันที ส่วน Web อ่าน profile ใหม่ตอน auth session เริ่ม หากเปลี่ยน role ระหว่างเปิดหน้าให้ sign out/in หรือ reload profile
+
+### วิธีทดสอบ authorization
+
+ใช้ Node 22+ ตาม `functions/package.json`:
+
+```bash
+cd /Users/touch/Projects/HuayJai/functions
+npm install
+npm run lint
+npm run test:admin-auth
+```
+
+Test suite ต้องผ่าน 6 cases: non-admin/unknown role, support pre-mask deny, operator pre-gate deny, superAdmin mutation/destructive deny, version mismatch fail-closed และ legacy fallback จากนั้นทดสอบ emulator ใน `WEB-01-07` ก่อน production deploy; ห้ามใช้ production user data เป็น fixture
+
+Web quality gate:
+
+```bash
+cd /Users/touch/Projects/HuayJaiWeb
+npm run sync:check
+npm run check
+```
+
+ก่อน deploy ให้ตั้ง versioned role ใน staging/emulator พร้อมกันทั้งสอง fields ทดสอบ list/create/update ตาม matrix และยืนยันว่า delete/clear-all ถูกปฏิเสธ Rollback โดยปิด Web mutation และ rollback Functions; หากจำเป็นต้องกลับ legacy ต้องลบทั้ง `adminRole` และ `adminRoleVersion` ผ่าน trusted Admin tooling เท่านั้น

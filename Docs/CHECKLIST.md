@@ -16,7 +16,7 @@
 
 - [x] `WEB-01-01` Firebase Auth login/logout foundation
 - [x] `WEB-01-02` ตรวจ admin จาก self profile ก่อนเข้า dashboard
-- [ ] `WEB-01-03` เปลี่ยน backend authorization เป็น custom claims หรือ role model ที่ตกลงแล้ว พร้อม token refresh strategy
+- [x] `WEB-01-03` เปลี่ยน backend authorization เป็น Firestore-authoritative role model พร้อม profile refresh strategy (2026-07-12; Functions commits `7df901a`, `27850d2`; lint/build + 6/6 policy tests; Functions deploy required)
 - [x] `WEB-01-04` กำหนด permission matrix `support/operator/superAdmin` (2026-07-11; `Docs/PERMISSIONS.md`, contract `0.2.0`; verified contract assertions + `npm run sync:check` + `npm run check`; no deploy/runtime cost)
 - [ ] `WEB-01-05` เปิดและทดสอบ App Check สำหรับ Web
 - [ ] `WEB-01-06` CSP/security headers และ dependency audit
@@ -89,3 +89,4 @@
 - 2026-07-11 — `WebAdmin001_02`: สร้าง workspace, docs/spec/change-control/sync tooling และ frontend foundation; ยังไม่ deploy หรือเปิด destructive mutation
 - 2026-07-11 — `DevWeb001_01` / `WEB-01-04`: กำหนด target permission policy v1.0.0 และ fail-closed matrix สำหรับ `support/operator/superAdmin`; contract `0.2.0`; pin TypeScript `5.9.3`, เพิ่ม lockfile และแก้ Vite/TypeScript config เพื่อให้ quality gate รันได้; verification: source sync current, permission contract assertions, dependency audit 0 vulnerabilities, `npm run check` ผ่านบน Node 24.14.0 (มี non-blocking chunk-size warning); ไม่มี App/Web/Functions/rules/index deploy และไม่มี runtime cost
 - 2026-07-11 — Git workspace / `WEB-00-07`: initialize repository บน branch `main`, เพิ่ม origin `mymaithong/HuayJaiWeb.git`, และขยาย `.gitignore` ให้ครอบคลุม env จริง, dependencies, build/test/TypeScript/Firebase/editor artifacts; ไม่มี App/Web/Functions/rules/index deploy และไม่มี Firebase/GCP cost
+- 2026-07-12 — `DevWeb001_03` / `WEB-01-03`: implement versioned Firestore-authoritative `support/operator/superAdmin` authorization ใน Functions พร้อม legacy migration fallback และ fail-closed version checks; Web route guard รองรับ policy v1.0.0; tests 6/6; contract `1.0.0`; ต้อง deploy affected Functions และ Web เมื่อ release, ไม่ต้อง deploy App/rules/indexes, read count ต่อ callableไม่เพิ่มจาก baseline

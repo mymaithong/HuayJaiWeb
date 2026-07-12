@@ -9,5 +9,6 @@
 - ตั้ง CSP, secure headers, App Check, dependency audit และ secret scanning ก่อน deploy
 - ใช้ least privilege และมี break-glass account ที่เก็บ/ตรวจสอบตาม policy
 - ใช้ target permission matrix และ fail-closed rules ใน `Docs/PERMISSIONS.md`; unknown/stale role หรือ claim/profile mismatch ห้าม mutation
+- Versioned roles ใช้ Firestore profile เป็น authoritative source; ตอนนี้ `support/operator` และ mutation ของทุก role ยัง deny จน field masking/authorization/emulator gates ผ่าน
 
 Threats ที่ต้องทดสอบ: privilege escalation, IDOR, self/last-admin lockout, replay/double submit, stale token, XSS, leaked config, unbounded export, audit tampering และ production misconfiguration

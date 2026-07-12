@@ -18,7 +18,7 @@
 - `operator`: support + enable/disable และ operations ที่กำหนด
 - `superAdmin`: จัดการ role/destructive actions ภายใต้ re-auth/audit/backup
 
-Permission ราย action, field masking, last-admin และ break-glass policy อยู่ใน `Docs/PERMISSIONS.md` Backend ปัจจุบันรู้จัก admin แบบรวม จึงต้องทำ `WEB-01-03` และ authorization tests ก่อน enforce; mutation production ยังปิดเป็นค่าเริ่มต้น
+Permission ราย action, field masking, last-admin และ break-glass policy อยู่ใน `Docs/PERMISSIONS.md` Backend มี versioned role resolver แล้ว แต่เปิดสิทธิ์ตาม dependency gate: `support/operator` ยัง deny, `superAdmin` list ได้เท่านั้น และ mutation production ยังปิดเป็นค่าเริ่มต้นจน emulator/security gates ผ่าน
 
 ## Functional requirements
 

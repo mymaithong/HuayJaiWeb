@@ -1,22 +1,32 @@
 {
-  "contractVersion": "0.2.0",
+  "contractVersion": "1.0.0",
   "status": "draft",
   "sourceProject": "huayjai-95408",
   "region": "asia-southeast1",
   "consumers": ["huayjai-functions", "huayjai-web-admin", "huayjai-flutter-app"],
   "adminAuthorization": {
-    "current": "users/{uid}.isAdmin == true OR users/{uid}.role == admin",
-    "target": "versioned role claims with server-side verification",
+    "current": "Firestore-authoritative adminRole/adminRoleVersion with bounded server verification; legacy admin fallback only when both versioned fields are absent",
+    "target": "Firestore-authoritative versioned role model with named server permissions",
     "policyVersion": "1.0.0",
-    "policyStatus": "target-not-enforced",
+    "policyStatus": "implemented-awaiting-functions-deploy",
+    "authoritativeSource": "users/{uid}.adminRole + users/{uid}.adminRoleVersion",
+    "authorizationReadPattern": "one users/{callerUid} document read per protected callable",
     "roles": ["support", "operator", "superAdmin"],
     "unknownRoleBehavior": "deny",
-    "claimProfileMismatchBehavior": "deny-mutation-and-require-refresh-or-reauth",
+    "partialOrVersionMismatchBehavior": "deny-without-legacy-fallback",
+    "legacyFallback": "isAdmin == true OR role == admin, only when adminRole and adminRoleVersion are both absent",
+    "tokenRefreshStrategy": "no forced ID-token refresh for role changes; Functions read authoritative profile on every callable and Web refreshes the profile on auth/session entry",
     "productionMutationDefault": "off",
     "permissions": {
       "support": ["admin.session.read", "users.list.masked", "users.detail.supportMasked"],
       "operator": ["admin.session.read", "users.list.masked", "users.detail.operationalMasked", "users.create.gated", "users.profile.update.gated", "users.status.update.gated"],
       "superAdmin": ["admin.session.read", "users.list.masked", "users.detail.operationalMasked", "users.create.gated", "users.profile.update.gated", "users.status.update.gated", "admin.role.update.gated", "maintenance.publish.gated"]
+    },
+    "currentlyEnforcedPermissions": {
+      "support": [],
+      "operator": [],
+      "superAdmin": ["users.list"],
+      "note": "support/operator await WEB-02-05 and WEB-03 gates; all versioned mutations remain denied"
     },
     "alwaysDeniedUntilGate": {
       "audit.read": "WEB-05",

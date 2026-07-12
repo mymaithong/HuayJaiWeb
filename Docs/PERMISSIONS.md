@@ -2,7 +2,7 @@
 
 Process: `WEB-01-04`  
 Policy version: `1.0.0`  
-Status: target policy; not enforced by the current backend  
+Status: implemented in Functions; awaiting deploy/staging verification
 Owner: HuayJai Functions/Admin security owner  
 Consumers: HuayJai Functions, Web Admin, Flutter admin UI
 
@@ -11,7 +11,7 @@ Consumers: HuayJai Functions, Web Admin, Flutter admin UI
 - `support`: read-only support work with PII masked by the server.
 - `operator`: `support` permissions plus allowlisted, reversible account operations.
 - `superAdmin`: `operator` permissions plus role administration and high-risk operations after their extra controls pass.
-- Roles do not inherit from the legacy app values `admin` or `isAdmin`. Until `WEB-01-03` migrates authorization, the server must continue to treat this matrix as unenforced and the Web must keep mutation controls off.
+- Versioned roles use `users/{uid}.adminRole` and `adminRoleVersion=1.0.0`. Legacy `admin`/`isAdmin` remains a temporary compatibility path only when both versioned fields are absent; once migration begins, invalid/partial values fail closed.
 - Unknown, missing, stale, or malformed roles deny access. UI visibility is not authorization.
 
 ## Permission matrix
@@ -46,13 +46,13 @@ The Function must verify, in order:
 
 1. authenticated Firebase ID token and approved environment/audience;
 2. App Check when `WEB-01-05` is enabled;
-3. versioned effective role and named permission from trusted server state;
+3. versioned effective role and named permission from the authoritative `users/{uid}` server read;
 4. target constraints such as self-action and last-`superAdmin` protection;
 5. feature flag and environment gate;
 6. input allowlist, re-auth freshness, reason/ticket, and idempotency requirements for the action;
 7. append-only audit outcome with correlation id for every attempted privileged mutation.
 
-Missing prerequisites fail closed. Claim/profile disagreement denies mutation and requests token refresh/re-auth; it must not choose the more privileged value.
+Missing prerequisites fail closed. The role is not cached in custom claims: Functions read one caller profile per protected callable, so role changes apply on the next call without forced ID-token refresh. Web refreshes the profile when entering an authenticated session; re-auth remains separately required for destructive actions.
 
 ## Break-glass and last-admin policy
 
@@ -63,7 +63,7 @@ Missing prerequisites fail closed. Claim/profile disagreement denies mutation an
 
 ## Verification and rollout gates
 
-- `WEB-01-03`: implement versioned server authorization and token refresh/re-auth behavior.
+- `WEB-01-03`: implemented as a Firestore-authoritative role model; deploy affected Functions before treating it as active.
 - `WEB-01-07`: emulator tests must cover unauthenticated, legacy admin, each role, unknown/stale role, cross-role target, self-action, and last-admin cases.
 - `WEB-03` and `WEB-04`: keep production mutation feature flags OFF until their authorization, audit, rollback/backup, and emulator gates pass.
 - Producer rollout order: backward-compatible Functions authorization, emulator/staging verification, Web consumer, then Flutter admin consumer if it adopts the role model. Roll back by disabling mutation flags; do not fall back to client-side authorization.
